@@ -1,0 +1,19 @@
+{
+  "name": "devops_monitoring_tool_frontend",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maithili28/devops_monitoring_tool_frontend.git"
+  },
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/maithili28/devops_monitoring_tool_frontend/issues"
+  },
+  "homepage": "https://github.com/maithili28/devops_monitoring_tool_frontend#readme",
+  "description": ""
+}
