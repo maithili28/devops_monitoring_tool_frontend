@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, Sun, Moon, Search } from 'lucide-react';
 import Decimal from '../utils/decimal';
 import InvoiceForm from '../components/InvoiceForm';
 import InvoiceList from '../components/InvoiceList';
 import InvoiceModal from '../components/InvoiceModal';
+import { getInvoices, createInvoice, updateInvoice, deleteInvoice, updateInvoiceStatus } from '../utils/api';
 
 const InvoiceApp = () => {
     const [darkMode, setDarkMode] = useState(false);
@@ -80,27 +81,29 @@ const InvoiceApp = () => {
         return Object.keys(errors).length === 0;
     };
 
-    // Add/Update Invoice
-    const handleSubmit = (status) => {
+    // Add/Update Invoice (API)
+    const handleSubmit = async (status) => {
         if (!validateForm()) return;
 
         const calculations = calculateInvoice(formData.items, formData.taxRate);
-        const invoice = {
-            id: editingId || Date.now().toString(),
+        const invoicePayload = {
             ...formData,
             status,
-            ...calculations,
-            createdAt: editingId ? invoices.find(inv => inv.id === editingId).createdAt : new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            ...calculations
         };
 
-        if (editingId) {
-            setInvoices(invoices.map(inv => inv.id === editingId ? invoice : inv));
-        } else {
-            setInvoices([...invoices, invoice]);
+        try {
+            if (editingId) {
+                const updated = await updateInvoice(editingId, invoicePayload);
+                setInvoices(invoices.map(inv => inv.id === editingId ? updated.invoice : inv));
+            } else {
+                const created = await createInvoice(invoicePayload);
+                setInvoices([...invoices, created.invoice]);
+            }
+            resetForm();
+        } catch (err) {
+            alert(err.message || 'Failed to save invoice');
         }
-
-        resetForm();
     };
 
     const resetForm = () => {
@@ -131,30 +134,47 @@ const InvoiceApp = () => {
         setShowForm(true);
     };
 
-    // Delete invoice
-    const handleDelete = (id) => {
+    // Delete invoice (API)
+    const handleDelete = async (id) => {
         if (window.confirm('Are you sure you want to delete this invoice?')) {
-            setInvoices(invoices.filter(inv => inv.id !== id));
+            try {
+                await deleteInvoice(id);
+                setInvoices(invoices.filter(inv => inv.id !== id));
+            } catch (err) {
+                alert(err.message || 'Failed to delete invoice');
+            }
         }
     };
 
-    // Mark as paid
-    const markAsPaid = (id) => {
+    // Mark as paid (API)
+    const markAsPaid = async (id) => {
         const invoice = invoices.find(inv => inv.id === id);
         if (invoice.status === 'draft') {
             alert('Cannot mark draft invoices as paid. Send invoice first.');
             return;
         }
-        setInvoices(invoices.map(inv =>
-            inv.id === id ? { ...inv, status: 'paid', paidAt: new Date().toISOString() } : inv
-        ));
+        try {
+            const updated = await updateInvoiceStatus(id, 'paid');
+            setInvoices(invoices.map(inv =>
+                inv.id === id ? updated.invoice : inv
+            ));
+        } catch (err) {
+            alert(err.message || 'Failed to mark as paid');
+        }
     };
 
-    // Send invoice (draft → pending)
-    const sendInvoice = (id) => {
-        setInvoices(invoices.map(inv =>
-            inv.id === id && inv.status === 'draft' ? { ...inv, status: 'pending', sentAt: new Date().toISOString() } : inv
-        ));
+    // Send invoice (draft → pending) (API)
+    const sendInvoice = async (id) => {
+        const invoice = invoices.find(inv => inv.id === id);
+        if (invoice.status !== 'draft') return;
+        try {
+            const updated = await updateInvoiceStatus(id, 'pending');
+            setInvoices(invoices.map(inv =>
+                inv.id === id ? updated.invoice : inv
+            ));
+        } catch (err) {
+            alert(err.message || 'Failed to send invoice');
+        }
     };
 
     // Item handlers
@@ -179,14 +199,7 @@ const InvoiceApp = () => {
         setFormData({ ...formData, items: newItems });
     };
 
-    // Filter and search
-    const filteredInvoices = invoices.filter(inv => {
-        const matchesStatus = filterStatus === 'all' || inv.status === filterStatus;
-        const matchesSearch = inv.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            inv.clientEmail.toLowerCase().includes(searchTerm.toLowerCase());
-        return matchesStatus && matchesSearch;
-    });
-
+    // Filter and search (handled by backend)
     // PDF Generation
     const generatePDF = (invoice) => {
         const itemsList = invoice.items.map(item => {
@@ -218,6 +231,12 @@ const InvoiceApp = () => {
     };
 
     const currentCalculations = calculateInvoice(formData.items, formData.taxRate);
+
+    useEffect(() => {
+        getInvoices({ status: filterStatus, search: searchTerm })
+            .then(data => setInvoices(data.invoices))
+            .catch(err => alert(err.message));
+    }, [filterStatus, searchTerm]);
 
     return (
         <div className={`min-h-screen ${darkMode ? 'bg-gray-900 text-white' : 'bg-gray-50 text-gray-900'}`}>
@@ -290,7 +309,7 @@ const InvoiceApp = () => {
                 </div>
                 {/* Invoice List */}
                 <InvoiceList
-                    invoices={filteredInvoices}
+                    invoices={invoices}
                     darkMode={darkMode}
                     onView={setViewingInvoice}
                     onEdit={handleEdit}
